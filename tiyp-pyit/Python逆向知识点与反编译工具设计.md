@@ -80,7 +80,7 @@ print(importlib.util.MAGIC_NUMBER.hex())   # 3.12 输出: cb0d0d0a
 | **decompyle3** | Python 库 | 3.7 – 3.8 | ★★★★☆ | uncompyle6 的 3.x 分支，同样停滞 |
 | **pycdc** (Decompyle++) | C++ 二进制 | 1.0 – 3.13（跟随主干） | ★★★★（结构好，复杂表达式偶发 incomplete） | 新版本唯一稳定选择；输出伪代码级，失败块标 `# Unrecoverable` |
 | **pycdas** | C++ 二进制 | 同上 | 反汇编 | pycdc 同包的反汇编器，比 Python dis 支持更多版本 |
-| **PyLingual** | NLP 模型（ICSE/Oakland'25） | 3.6 – 3.13 | ★★★★★（论文级 SOTA） | pylingual.io 在线服务 + 可本地部署；**文件需上传，敏感样本慎用** |
+| **PyLingual** | NLP 模型（PLDI'25 / IEEE S&P'25） | 3.6 – 3.14 | ★★★★★（论文级 SOTA） | pylingual.io 在线服务 + **可完全本地部署**；支持 `--trust-lnotab` 快速模式 |
 | pychaos / toolnb / lddgo | 在线 | 各异（pychaos 支持 3.11-3.14） | 中 | 应急可用，同样存在上传隐私问题 |
 | parallel-decompiler | Python | ≤3.8 | — | 按函数并行调用 u6/d3，解决大文件超时 |
 | **xdis** | Python 库 | 全版本 | 反汇编/解析 | 不是反编译器，但是**跨版本解析 pyc/code object 的基石**，pylingual 也基于它 |
@@ -90,7 +90,7 @@ print(importlib.util.MAGIC_NUMBER.hex())   # 3.12 输出: cb0d0d0a
 ```
 pyc 版本 ≤ 3.8 ? ──是──> uncompyle6 → decompyle3 → pycdc
       |
-      否(3.9+) ──> pycdc ──失败/不完整──> PyLingual(在线) ──仍失败──> xdis/pycdas 反汇编人工分析
+      否(3.9+) ──> pycdc ──失败/不完整──> PyLingual 本地兜底 ──仍失败──> xdis/pycdas 反汇编人工分析
 ```
 
 ### 宿主版本陷阱（极易踩坑）

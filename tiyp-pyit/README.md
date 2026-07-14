@@ -121,7 +121,29 @@ python PyRevKit.py demo题目\pyc.exe -o out/ --all
 
 # 指定引擎
 python PyRevKit.py demo题目\check_flag.pyc -o out/ --engine pycdc
+python PyRevKit.py demo题目\check_flag.pyc -o out/ --engine pylingual
+
+# pycdc 不完整时自动调用 PyLingual 兜底（需本地安装 pylingual）
+python PyRevKit.py demo题目\pyc.exe -o out/ --pylingual
 ```
+
+### PyLingual 集成（3.11+ 离线推荐）
+
+PyLingual 是目前对 Python 3.11–3.14 还原度最高的反编译器。PyRevKit 支持**本地自动调用**：
+
+```powershell
+# 安装 PyLingual
+pip install pylingual
+# 或源码安装
+git clone https://github.com/syssec-utd/pylingual && cd pylingual && pip install .
+
+# 之后即可使用
+python PyRevKit.py target.exe -o out/ --pylingual
+```
+
+PyRevKit 在 GUI 中默认开启「PyLingual 兜底」；CLI 加 `--pylingual`。  
+默认使用 `--trust-lnotab` 快速模式（无需 GPU，适用于未混淆 pyc）；`--pylingual-full` 启用完整 AI 模型。  
+引擎列表增加 `pylingual`，`--check` 会检测是否可用。
 
 ## demo题目 测试
 
@@ -178,8 +200,11 @@ print(flag)  # NSSCTF{pyc_is_python_bytecode}
 |---|---|
 | ≤ 3.8 | `uncompyle6` → `decompyle3` → `pycdc` |
 | ≥ 3.9 | `pycdc` → `uncompyle6` → `decompyle3` |
+| 启用 PyLingual 兜底 | pycdc 不完整时**自动追加** `pylingual`（快速模式） |
 
 所有反编译输出均经过 `ast.parse` 语法校验，防止引擎误报。`pycdc` 对 3.11+ 复杂语法可能输出伪代码，工具会标记为 `PARTIAL` 但仍保留输出。
+
+**PyLingual**（本地 AI 反编译器）对 3.11–3.14 还原度显著优于 pycdc，推荐离线环境安装后启用。需 Python 3.12+ 宿主；Docker 也支持：`docker pull remnux/pylingual`。
 
 若所有反编译引擎失败，自动降级生成：
 
@@ -194,6 +219,7 @@ print(flag)  # NSSCTF{pyc_is_python_bytecode}
 - **下方预览区**：多标签查看 **源码 / 反汇编 / 字符串 / 摘要**；选中不同模块即可切换
 - 双击文件打开解包目录；双击模块打开对应输出目录
 - 支持主题切换、添加后自动处理、Ctrl+O 添加、F5 / Ctrl+Enter 开始处理
+- 选项：PyLingual 本地兜底（默认开启）、全量反编译
 - 处理过程中可点「取消」中止后续任务
 
 ## 自行打包

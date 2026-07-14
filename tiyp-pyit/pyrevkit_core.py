@@ -498,15 +498,164 @@ def decompile_with_pycdc(pyc_path: str, out_path: str, pycdc: Optional[Path] = N
     return result
 
 
+# ---------------------------------------------------------------------------
+# PyLingual 引擎（可选，需单独安装）
+# ---------------------------------------------------------------------------
+
+
+def _find_pylingual_cmd() -> Optional[List[str]]:
+    """查找本机可用的 pylingual 调用方式，返回命令前缀 list 或 None。
+
+    优先级：
+      1. pylingual（PATH 中的可执行文件 / pip-installed entry point）
+      2. python -m pylingual
+      3. uvx pylingual（uv 一键运行）
+      4. docker run remnux/pylingual（Docker 部署）
+    """
+    # 1) 直接命令
+    if shutil.which("pylingual"):
+        return ["pylingual"]
+
+    # 2) python -m
+    try:
+        proc = subprocess.run(
+            [sys.executable, "-m", "pylingual", "--help"],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        if proc.returncode in (0, 1):
+            return [sys.executable, "-m", "pylingual"]
+    except Exception:
+        pass
+
+    # 3) uvx（uv 的即用模式，自动拉取）
+    if shutil.which("uvx"):
+        try:
+            proc = subprocess.run(
+                ["uvx", "--from", "pylingual", "pylingual", "--help"],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            if proc.returncode in (0, 1):
+                return ["uvx", "--from", "pylingual", "pylingual"]
+        except Exception:
+            pass
+
+    # 4) Docker
+    if shutil.which("docker"):
+        try:
+            proc = subprocess.run(
+                ["docker", "images", "-q", "remnux/pylingual"],
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+            if proc.stdout.strip():
+                return ["docker", "run", "--rm", "-v", "", "remnux/pylingual"]
+        except Exception:
+            pass
+
+    return None
+
+
+def _pylingual_available() -> bool:
+    """快速判断 pylingual 是否可用。"""
+    return _find_pylingual_cmd() is not None
+
+
+def decompile_with_pylingual(
+    pyc_path: str, out_path: str, *, fast: bool = True, python_version: Optional[Tuple[int, int]] = None
+) -> Dict[str, Any]:
+    """使用 PyLingual 反编译单个 pyc。
+
+    fast=True 时使用 --trust-lnotab 模式（跳过 AI 模型，速度快，适合未混淆文件）。
+    fast=False 时使用完整深度学习模型（较慢但适合混淆/加密字节码）。
+    """
+    result = {"engine": "pylingual", "success": False, "output": out_path, "error": ""}
+
+    cmd_parts = _find_pylingual_cmd()
+    if not cmd_parts:
+        result["error"] = "未找到 pylingual（安装: pip install pylingual 或参考 pylingual.io）"
+        return result
+
+    out_dir = str(Path(out_path).parent)
+    # PyLingual 输出到目录，文件名固定为 {stem}.py
+    stem = Path(pyc_path).stem
+
+    cmd = list(cmd_parts)
+    # 如果是 Docker 模式，需要挂载卷（简化处理：回退非 Docker）
+    if cmd[0] == "docker":
+        # Docker 模式较复杂：需要挂载输入/输出目录
+        # 这里先改为调用 docker run
+        in_dir = str(Path(pyc_path).parent.resolve())
+        cmd = [
+            "docker", "run", "--rm",
+            "-v", f"{in_dir}:/input:ro",
+            "-v", f"{Path(out_dir).resolve()}:/output",
+            "remnux/pylingual",
+            "-o", "/output",
+        ]
+        if fast:
+            cmd.append("--trust-lnotab")
+        if python_version:
+            cmd.extend(["-v", f"{python_version[0]}.{python_version[1]}"])
+        cmd.append(f"/input/{Path(pyc_path).name}")
+    else:
+        cmd.extend(["-o", out_dir])
+        if fast:
+            cmd.append("--trust-lnotab")
+        if python_version:
+            cmd.extend(["-v", f"{python_version[0]}.{python_version[1]}"])
+        cmd.append(pyc_path)
+
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            proc = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=600,  # 完整模型可能很慢
+            )
+            # PyLingual 输出到 {out_dir}/{stem}.py
+            expected_output = Path(out_dir) / f"{stem}.py"
+            if expected_output.exists() and expected_output.stat().st_size > 0:
+                shutil.move(str(expected_output), out_path)
+            if Path(out_path).exists() and Path(out_path).stat().st_size > 0:
+                text = Path(out_path).read_text(encoding="utf-8", errors="replace")
+                ok, parse_err = _validate_python(text)
+                if ok:
+                    result["success"] = True
+                else:
+                    # PyLingual 可能仍输出接近正确的代码，保留
+                    result["success"] = True
+                    result["warning"] = f"ast incomplete: {parse_err}"
+                    result["hard_broken"] = False
+            else:
+                result["error"] = proc.stderr or proc.stdout or "empty output"
+    except subprocess.TimeoutExpired:
+        result["error"] = "PyLingual 超时（>10 min）"
+    except Exception as e:
+        result["error"] = str(e)
+    return result
+
+
 def decompile_pyc(
     pyc_path: str,
     out_dir: str,
     engine: Optional[str] = None,
     pycdc: Optional[Path] = None,
+    use_pylingual: bool = False,
+    pylingual_fast: bool = True,
 ) -> Dict[str, Any]:
     """
     反编译调度。
-    engine 可选 'uncompyle6' / 'decompyle3' / 'pycdc' / 'auto'。
+    engine 可选 'uncompyle6' / 'decompyle3' / 'pycdc' / 'pylingual' / 'auto'。
+    3.11+ 时若 pycdc 产出 incomplete，且 pylingual 可用，自动追加 pylingual 兜底。
     返回最优结果及备选记录。
     """
     out_dir_p = Path(out_dir)
@@ -533,11 +682,35 @@ def decompile_pyc(
             r = decompile_with_decompyle3(pyc_path, out_path)
         elif eng == "pycdc":
             r = decompile_with_pycdc(pyc_path, out_path, pycdc)
+        elif eng == "pylingual":
+            r = decompile_with_pylingual(pyc_path, out_path, fast=pylingual_fast, python_version=ver)
         else:
             continue
         results.append(r)
         if r.get("success") and not r.get("warning"):
             break
+
+    # 高版本 pyc：pycdc 失败/不完整时自动追加 PyLingual 兜底
+    best_so_far = None
+    for r in results:
+        if r.get("success") and not r.get("warning") and not r.get("hard_broken"):
+            best_so_far = r
+            break
+    if best_so_far is None:
+        for r in results:
+            if r.get("success") and not r.get("hard_broken"):
+                best_so_far = r
+                break
+
+    pycdc_incomplete = (
+        best_so_far
+        and best_so_far.get("engine") == "pycdc"
+        and (best_so_far.get("hard_broken") or best_so_far.get("warning"))
+    )
+    if use_pylingual and pycdc_incomplete and _pylingual_available():
+        out_path = str(out_dir_p / f"{base}_pylingual.py")
+        r = decompile_with_pylingual(pyc_path, out_path, fast=pylingual_fast, python_version=ver)
+        results.append(r)
 
     # 选最优：优先无警告成功 > 有警告成功 > 硬破损成功 > 第一个结果
     best = None
@@ -942,6 +1115,8 @@ def process_pyc(
     fallback_disasm: bool = True,
     fallback_strings: bool = True,
     pycdc: Optional[Path] = None,
+    use_pylingual: bool = False,
+    pylingual_fast: bool = True,
 ) -> Dict[str, Any]:
     """
     处理单个 pyc 文件：修复头 → 反编译 → 反汇编兜底 → 字符串报告。
@@ -958,7 +1133,14 @@ def process_pyc(
     working_pyc = repaired[0]["path"] if repaired else pyc_path
 
     # 2. 反编译
-    dec = decompile_pyc(working_pyc, str(out_dir_p / "decompiled"), engine=engine, pycdc=pycdc)
+    dec = decompile_pyc(
+        working_pyc,
+        str(out_dir_p / "decompiled"),
+        engine=engine,
+        pycdc=pycdc,
+        use_pylingual=use_pylingual,
+        pylingual_fast=pylingual_fast,
+    )
     outputs.extend(dec["results"])
 
     # 3. 反汇编兜底
@@ -1115,7 +1297,13 @@ def _collect_dependencies(
     return result
 
 
-def process_exe(exe_path: str, out_dir: str, all_modules: bool = False) -> Dict[str, Any]:
+def process_exe(
+    exe_path: str,
+    out_dir: str,
+    all_modules: bool = False,
+    use_pylingual: bool = False,
+    pylingual_fast: bool = True,
+) -> Dict[str, Any]:
     """处理 PyInstaller exe：解包 → 处理入口 pyc 及其引用（默认）或全部 pyc。"""
     out_dir_p = Path(out_dir)
     out_dir_p.mkdir(parents=True, exist_ok=True)
@@ -1147,7 +1335,7 @@ def process_exe(exe_path: str, out_dir: str, all_modules: bool = False) -> Dict[
     for pyc in targets:
         rel = pyc.relative_to(extracted_dir)
         sub_out = out_dir_p / "modules" / rel.parent / rel.stem
-        res = process_pyc(str(pyc), str(sub_out), pycdc=pycdc)
+        res = process_pyc(str(pyc), str(sub_out), pycdc=pycdc, use_pylingual=use_pylingual, pylingual_fast=pylingual_fast)
         results.append(res)
 
     return {
@@ -1167,19 +1355,21 @@ def process_file(
     engine: Optional[str] = None,
     all_modules: bool = False,
     pycdc: Optional[Path] = None,
+    use_pylingual: bool = False,
+    pylingual_fast: bool = True,
 ) -> Dict[str, Any]:
     """根据文件类型自动分发处理。"""
     info = detect_file(path)
     ftype = info.get("type", "unknown")
     if ftype == "pyinstaller":
-        return process_exe(path, out_dir, all_modules=all_modules)
+        return process_exe(path, out_dir, all_modules=all_modules, use_pylingual=use_pylingual, pylingual_fast=pylingual_fast)
     elif ftype == "pyc":
-        return process_pyc(path, out_dir, engine=engine, pycdc=pycdc)
+        return process_pyc(path, out_dir, engine=engine, pycdc=pycdc, use_pylingual=use_pylingual, pylingual_fast=pylingual_fast)
     elif ftype == "headless_pyc":
         # 按无头 pyc 修复后再处理
         repaired = repair_pyc_header(path, str(Path(out_dir) / "repaired"))
         if repaired:
-            return process_pyc(repaired[0]["path"], out_dir, engine=engine, pycdc=pycdc)
+            return process_pyc(repaired[0]["path"], out_dir, engine=engine, pycdc=pycdc, use_pylingual=use_pylingual, pylingual_fast=pylingual_fast)
         return {"type": "headless_pyc", "path": path, "success": False, "error": "头修复失败"}
     else:
         return {"type": ftype, "path": path, "success": False, "error": f"不支持的文件类型: {ftype}"}
@@ -1201,6 +1391,8 @@ def check_environment() -> Dict[str, Any]:
         "pycdas": False,
         "uncompyle6": False,
         "decompyle3": False,
+        "pylingual": False,
+        "pylingual_fast": False,  # --trust-lnotab 快速模式
     }
     try:
         import tkinterdnd2
@@ -1227,6 +1419,13 @@ def check_environment() -> Dict[str, Any]:
         except Exception:
             env[mod] = False
 
+    # PyLingual 探测
+    pylingual_cmd = _find_pylingual_cmd()
+    if pylingual_cmd:
+        env["pylingual"] = True
+        # 快速模式总是可用（--trust-lnotab 无需模型）
+        env["pylingual_fast"] = True
+
     return env
 
 
@@ -1240,6 +1439,7 @@ def format_environment(env: Dict[str, Any]) -> str:
     lines.append(f"pycdas:            {'可用' if env['pycdas'] else '不可用'}")
     lines.append(f"uncompyle6:        {'可用' if env['uncompyle6'] else '不可用'}")
     lines.append(f"decompyle3:        {'可用' if env['decompyle3'] else '不可用'}")
+    lines.append(f"pylingual:         {'可用' if env.get('pylingual') else '不可用'}  (本地 AI 反编译，3.11+ 推荐)")
     return "\n".join(lines)
 
 

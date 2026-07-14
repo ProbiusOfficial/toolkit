@@ -183,6 +183,8 @@ class PyRevKitGUI:
         self.files: List[Dict[str, Any]] = []
         self.output_dir = tk.StringVar(value=str(Path.cwd() / "pyrevkit_out"))
         self.all_modules = tk.BooleanVar(value=False)
+        self.use_pylingual = tk.BooleanVar(value=True)
+        self.pylingual_fast = tk.BooleanVar(value=True)
         self.auto_process = tk.BooleanVar(value=False)
         self.processing = False
         self.cancel_event = threading.Event()
@@ -388,6 +390,16 @@ class PyRevKitGUI:
             text="全量反编译所有模块 (--all)",
             variable=self.all_modules,
         ).pack(anchor=tk.W, pady=2)
+        ttk.Checkbutton(
+            opt,
+            text="PyLingual 兜底 (pycdc 不完整时调用)",
+            variable=self.use_pylingual,
+        ).pack(anchor=tk.W, pady=2)
+        ttk.Checkbutton(
+            opt,
+            text="  ↳ 快速模式 (--trust-lnotab)",
+            variable=self.pylingual_fast,
+        ).pack(anchor=tk.W, pady=1)
         ttk.Checkbutton(
             opt,
             text="添加后自动处理",
@@ -1278,6 +1290,8 @@ class PyRevKitGUI:
                     item["path"],
                     self.output_dir.get(),
                     all_modules=self.all_modules.get(),
+                    use_pylingual=self.use_pylingual.get(),
+                    pylingual_fast=self.pylingual_fast.get(),
                 )
                 item["result"] = res
                 self._summarize_result(idx, res)

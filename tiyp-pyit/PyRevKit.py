@@ -88,7 +88,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("files", nargs="*", help="待处理的 .pyc / .exe / 文件夹")
     parser.add_argument("-o", "--output", default="pyrevkit_out", help="输出目录")
     parser.add_argument("--all", action="store_true", help="全量反编译 PyInstaller 内所有模块")
-    parser.add_argument("--engine", choices=["auto", "pycdc", "uncompyle6", "decompyle3"], default="auto", help="指定反编译引擎")
+    parser.add_argument("--engine", choices=["auto", "pycdc", "uncompyle6", "decompyle3", "pylingual"], default="auto", help="指定反编译引擎")
+    parser.add_argument("--pylingual", action="store_true", default=False, help="pycdc 不完整时自动调用本地 PyLingual 兜底（3.11+ 推荐）")
+    parser.add_argument("--pylingual-full", action="store_true", default=False, help="PyLingual 使用完整 AI 模型（默认快速模式 --trust-lnotab）")
     parser.add_argument("--check", action="store_true", help="检测引擎环境")
     parser.add_argument("--gui", action="store_true", help="强制启动 GUI")
     return parser
@@ -142,6 +144,8 @@ def main():
             out_dir,
             engine=args.engine,
             all_modules=args.all,
+            use_pylingual=args.pylingual,
+            pylingual_fast=not args.pylingual_full,
         )
         print_result(res)
         if not res.get("success") and res.get("type") not in ("pyc", "headless_pyc"):
