@@ -4,28 +4,30 @@
 
 - `.pyc` 文件版本识别、无头修复、反编译
 - PyInstaller 打包的 `.exe` 自动解包
-- 多引擎反编译调度（`pycdc` / `uncompyle6` / `decompyle3`）
+- 多引擎反编译调度（`pycdc` / `uncompyle6` / `decompyle3` / `pylingual`）
+- pycdc 不完整时**自动追加 PyLingual 本地 AI 兜底**（3.11+ 推荐）
 - 反编译失败时自动降级为 `xdis` 反汇编 + 字符串常量提取
-- 图形界面拖放（可选 `tkinterdnd2`）
+- 图形界面拖放（可选 `tkinterdnd2`），模块树、多标签预览
 
 ## 目录结构
 
 ```
-pykit/
-├── PyRevKit.py          # 入口：CLI + GUI
-├── pyrevkit_core.py     # 核心逻辑
-├── pyrevkit_gui.py      # tkinter GUI
+tiyp-pyit/
+├── PyRevKit.py              # 入口：CLI + GUI
+├── pyrevkit_core.py         # 核心：识别/解包/反编译/反汇编
+├── pyrevkit_gui.py          # ttkbootstrap GUI
+├── build.py                 # PyInstaller 打包脚本
+├── requirements.txt         # Python 依赖
+├── .gitignore
 ├── tools/
-│   ├── pycdc.exe        # Windows 预编译反编译器
-│   ├── pycdas.exe       # Windows 预编译反汇编器
-│   └── pycdc-src/       # pycdc 源码（含 LICENSE）
-├── demo题目/            # 示例题目
-└── README.md            # 本文件
+│   └── pycdc.exe            # Windows 预编译反编译器
+├── demo题目/                # 示例题目（.pyc + writeup）
+└── README.md                # 本文件
 ```
 
 ## 开箱即用（推荐）
 
-已打包好的独立程序位于：
+执行 `python build.py` 生成独立程序：
 
 - `dist/PyRevKit/` —— 便携文件夹（约 60 MB）
 - `dist/PyRevKit.zip` —— 便携压缩包（约 25 MB）
@@ -42,21 +44,25 @@ PyRevKit.exe demo题目\pyc.exe -o out
 
 ### 1. Python 环境
 
-本机环境为 **Windows + Python 3.13.2**。工具主体使用标准库 + 可选第三方库，第三方依赖全部可选。
+建议 **Windows + Python 3.10+**。工具主体使用标准库 + 可选第三方库。
 
 ### 2. 安装 Python 包
 
 ```powershell
-pip install xdis pyinstxtractor-ng tkinterdnd2
+pip install -r requirements.txt
 ```
 
-已在本机验证安装成功：
+核心引擎：
 
-- `xdis 6.3.0`
-- `pyinstxtractor-ng 2026.7.3`
-- `tkinterdnd2 0.6.2`
-- `uncompyle6 3.9.3`
-- `decompyle3 3.9.3`
+| 依赖 | 版本 | 用途 | 必须 |
+|------|------|------|------|
+| `xdis` | ≥6.1.0 | 跨版本解析 pyc / 反汇编 | ✅ |
+| `pyinstxtractor-ng` | — | PyInstaller exe 解包 | 推荐 |
+| `tkinterdnd2` | — | GUI 拖放支持 | 推荐 |
+| `ttkbootstrap` | ≥1.10 | GUI 主题美化 | 推荐 |
+| `uncompyle6` | — | ≤3.8 pyc 反编译 | 可选 |
+| `decompyle3` | — | ≤3.8 pyc 反编译 | 可选 |
+| `pylingual` | — | 3.11+ pyc 本地 AI 反编译 | 推荐 |
 
 > **注意：依赖冲突**
 >
@@ -236,8 +242,8 @@ python build.py
 ## 注意事项
 
 - `pycdc` 为第三方 C++ 二进制，来源请自行判断可信度。
-- 在线引擎（如 PyLingual）未集成，避免上传敏感样本。
-- 处理大文件或大量模块时，建议使用 CLI 并耐心等待。
+- **PyLingual 已集成本地模式**，不会上传文件到在线服务；需单独安装 `pip install pylingual`。
+- 处理大文件或大量模块时，建议使用 CLI 模式并耐心等待。
 
 ## 参考
 
