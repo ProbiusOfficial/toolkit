@@ -1,0 +1,22 @@
+# PyRevKit - 构建产物
+__pycache__/
+pyrevkit_out/
+dist/
+build/
+*.spec
+*.zip
+
+# IDE
+.vscode/
+.idea/
+
+# 大型源码 (需要时可单独拉取编译)
+tools/pycdc-src/
+tools/pycdas.exe
+
+# 大型 PyInstaller 样本 (>5MB 不纳入版本管理)
+demo题目/*.exe
+
+# Python
+*.pyc
+!demo题目/*.pyc

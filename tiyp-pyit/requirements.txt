@@ -1,0 +1,19 @@
+# PyRevKit Python 依赖（全部可选）
+# 核心反汇编/解析
+xdis>=6.1.0
+
+# PyInstaller 解包（优先使用；缺失时启用内置解包器）
+pyinstxtractor-ng
+
+# GUI 美化与拖放增强（缺失时回退为普通 tkinter 界面）
+ttkbootstrap>=1.10.0
+tkinterdnd2
+
+# 打包工具
+pyinstaller>=6.0
+pillow
+
+# 旧版本 pyc 反编译引擎（建议在 Python 3.8 虚拟环境中使用）
+# 在 Python 3.13 宿主上可能因 opcode 表不兼容而失败
+uncompyle6
+decompyle3
